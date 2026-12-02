@@ -158,6 +158,13 @@ if(FREERTOS_PORT STREQUAL "GCC_XTENSA_ESP32")
     endif()
 endif()
 
+# The Xtensa ESP32 port is this repository's (portable/xtensa_esp32): the one in FreeRTOS-Kernel does not build with this
+# kernel nor without ESP-IDF. The kernel takes it as a custom port (the variable shadows the cache entry in this directory only).
+if(FREERTOS_PORT STREQUAL "GCC_XTENSA_ESP32")
+    add_subdirectory(portable/xtensa_esp32)
+    set(FREERTOS_PORT "A_CUSTOM_PORT")
+endif()
+
 # Add FreeRTOS subdirectory
 add_subdirectory(lib/freertos)
 

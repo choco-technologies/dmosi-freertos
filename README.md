@@ -119,6 +119,9 @@ When `DMOSI_ARCH` and `DMOSI_ARCH_FAMILY` are both set and `FREERTOS_PORT` is no
 | `esp32`, `xtensa_esp32` | `GCC_XTENSA_ESP32` |
 | `posix` | `GCC_POSIX` |
 
+The Xtensa port (`GCC_XTENSA_ESP32`) is this repository's own, in `portable/xtensa_esp32` (see its README): the copy in
+FreeRTOS-Kernel does not build with this kernel nor without ESP-IDF. Nothing has to be applied to `lib/freertos`.
+
 IAR toolchain mappings are supported for Cortex-M0 through Cortex-M7 and Cortex-M23/M33. For any unsupported combination, set `FREERTOS_PORT` manually.
 
 ## Running tests
