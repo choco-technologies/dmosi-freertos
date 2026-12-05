@@ -111,6 +111,7 @@ struct dmosi_thread {
     size_t stack_size;                /**< Total stack size in bytes (0 if unknown) */
     void* stack_base;                 /**< Lowest address of the stack (NULL if unknown) */
     void* stack_top;                  /**< Initial stack pointer: the stack is empty there (NULL if unknown) */
+    int error_number;                 /**< errno of the thread (see dmosi_thread_get_errno_ptr) */
     bool faulted;                     /**< Whether the thread has faulted and is being terminated */
     dmosi_fault_t fault;              /**< The fault, valid when faulted is set */
     struct dmosi_thread_exit_callback* exit_callbacks; /**< Registered exit callbacks (singly-linked) */
@@ -148,6 +149,7 @@ static struct dmosi_thread* thread_new(TaskHandle_t handle,
     thread->stack_size = stack_size;
     thread->stack_base = NULL;
     thread->stack_top = NULL;
+    thread->error_number = 0;
     thread->faulted = false;
     thread->exit_callbacks = NULL;
 
@@ -614,6 +616,21 @@ DMOD_INPUT_API_DECLARATION( dmosi, 1.0, void, _thread_sleep, (uint32_t ms) )
  * @param thread Thread handle (if NULL, returns name of current thread)
  * @return const char* Thread name, NULL on failure
  */
+/** errno of whatever is not a thread of the system (see dmosi_thread_get_errno_ptr) */
+static int g_shared_error_number = 0;
+
+DMOD_INPUT_API_DECLARATION( dmosi, 1.0, int*, _thread_get_errno_ptr, (dmosi_thread_t thread) )
+{
+    if (thread == NULL) {
+        thread = dmosi_thread_current();
+        if (thread == NULL) {
+            return &g_shared_error_number;
+        }
+    }
+
+    return &thread->error_number;
+}
+
 DMOD_INPUT_API_DECLARATION( dmosi, 1.0, const char*, _thread_get_name, (dmosi_thread_t thread) )
 {
     // If thread is NULL, get current thread
