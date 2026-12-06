@@ -115,7 +115,11 @@
   Please change this when the tcb structure is changed
 */
 #define TASKTCB_XCOREID_OFFSET (0x38+configMAX_TASK_NAME_LEN+3)&~3
+#ifdef CONFIG_FREERTOS_UNICORE
 .extern pxCurrentTCB
+#else
+.extern pxCurrentTCBs
+#endif
 
 /*
 --------------------------------------------------------------------------------
@@ -1024,12 +1028,15 @@ _xt_coproc_exc:
     /* FPU operations are incompatible with non-pinned tasks. If we have a FPU operation
        here, to keep the entire thing from crashing, it's better to pin the task to whatever
        core we're running on now. */
-    movi    a2, pxCurrentTCB
     getcoreid a3
+#ifdef CONFIG_FREERTOS_UNICORE
+    movi    a2, pxCurrentTCB
     addx4     a2,  a3, a2
     l32i    a2, a2, 0                       /* a2 = start of pxCurrentTCB[cpuid] */
     addi    a2, a2, TASKTCB_XCOREID_OFFSET  /* offset to xCoreID in tcb struct */
     s32i    a3, a2, 0                       /* store current cpuid */
+#endif
+    /* (the TCB of the SMP kernel has no xCoreID to pin the task with: a task that uses the FPU has to be created with the affinity of one core) */
 
     /* Grab correct xt_coproc_owner_sa for this core */
     movi    a2, XCHAL_CP_MAX << 2

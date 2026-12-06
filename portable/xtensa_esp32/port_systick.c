@@ -181,7 +181,14 @@ BaseType_t xPortSysTickHandler( void )
 {
     portbenchmarkIntLatency();
     traceISR_ENTER( SYSTICK_INTR_ID );
-    BaseType_t ret = xTaskIncrementTick();
+    #ifdef CONFIG_FREERTOS_UNICORE
+        BaseType_t ret = xTaskIncrementTick();
+    #else
+        /* the SMP kernel counts the tick on the first core only (the only one that has the timer) and takes its locks for it */
+        UBaseType_t uxSavedInterruptStatus = taskENTER_CRITICAL_FROM_ISR();
+        BaseType_t ret = xTaskIncrementTick();
+        taskEXIT_CRITICAL_FROM_ISR( uxSavedInterruptStatus );
+    #endif
 
     if( ret != pdFALSE )
     {

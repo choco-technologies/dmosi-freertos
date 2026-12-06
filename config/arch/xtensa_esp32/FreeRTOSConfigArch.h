@@ -20,6 +20,17 @@
     #define portNUM_PROCESSORS    1
 #else
     #define portNUM_PROCESSORS    2
+    /* The SMP kernel of FreeRTOS: the threads run on both cores. The mask is what a thread that was not told gets (DMBOOT_SMP_DEFAULT_AFFINITY of
+     * the firmware: 1 = the first core only, 3 = both). Equal priorities run at once on both cores. */
+    #define configNUMBER_OF_CORES                   2
+    #define configUSE_CORE_AFFINITY                 1
+    #define configRUN_MULTIPLE_PRIORITIES           1
+    #ifdef DMBOOT_SMP_DEFAULT_AFFINITY
+        #define configTASK_DEFAULT_CORE_AFFINITY    DMBOOT_SMP_DEFAULT_AFFINITY
+    #else
+        #define configTASK_DEFAULT_CORE_AFFINITY    1
+    #endif
+    #define configTIMER_SERVICE_TASK_CORE_AFFINITY  configTASK_DEFAULT_CORE_AFFINITY
 #endif
 
 /* The port keeps the pointer to the coprocessor save area of a task in the TCB, where the kernel has the MPU settings (the
