@@ -1036,7 +1036,31 @@ _xt_coproc_exc:
     addi    a2, a2, TASKTCB_XCOREID_OFFSET  /* offset to xCoreID in tcb struct */
     s32i    a3, a2, 0                       /* store current cpuid */
 #endif
-    /* (the TCB of the SMP kernel has no xCoreID to pin the task with: a task that uses the FPU has to be created with the affinity of one core) */
+#ifndef CONFIG_FREERTOS_UNICORE
+    /* The TCB of the SMP kernel has no xCoreID to pin the task with. Note the thread (port_fpu_pending: the kernel pins it at its first switch
+       out, FreeRTOSConfigArch.h) and count and log the use (port_fpu_count, port_fpu_log: 8 last of each core). a3 = the core. */
+    s32i    a6, sp, XT_STK_A6
+    s32i    a7, sp, XT_STK_A7
+    movi    a2, pxCurrentTCBs
+    addx4   a2, a3, a2
+    l32i    a2, a2, 0                       /* a2 = the TCB of the thread that uses the FPU */
+    movi    a6, port_fpu_pending
+    addx4   a6, a3, a6
+    s32i    a2, a6, 0
+    movi    a6, port_fpu_count
+    addx4   a6, a3, a6
+    l32i    a7, a6, 0
+    addi    a7, a7, 1
+    s32i    a7, a6, 0
+    extui   a7, a7, 0, 3                    /* a7 = the place in the log of this core */
+    slli    a6, a3, 3
+    add     a7, a7, a6
+    movi    a6, port_fpu_log
+    addx4   a6, a7, a6
+    s32i    a2, a6, 0
+    l32i    a6, sp, XT_STK_A6
+    l32i    a7, sp, XT_STK_A7
+#endif
 
     /* Grab correct xt_coproc_owner_sa for this core */
     movi    a2, XCHAL_CP_MAX << 2

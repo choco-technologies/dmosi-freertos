@@ -18,6 +18,7 @@
 #include "task.h"
 #include "queue.h"
 #include "dmosi_freertos_internal.h"
+#include "dmosi_freertos_smp.h"
 #if DMOD_USE_PTHREAD && defined(__linux__)
 #include <pthread.h>
 #endif
@@ -329,7 +330,15 @@ static void thread_wrapper(void* pvParameters)
  * @param process Process to associate the thread with (NULL = current process)
  * @return dmosi_thread_t Created thread handle, NULL on failure
  */
+static dmosi_thread_t thread_create_on_cores(dmosi_thread_entry_t entry, void* arg, int priority, size_t stack_size, const char* name, dmosi_process_t process, uint32_t core_mask);
+
 DMOD_INPUT_API_DECLARATION( dmosi, 1.0, dmosi_thread_t, _thread_create, (dmosi_thread_entry_t entry, void* arg, int priority, size_t stack_size, const char* name, dmosi_process_t process) )
+{
+    return thread_create_on_cores(entry, arg, priority, stack_size, name, process, DMOSI_FREERTOS_CORES_DEFAULT);
+}
+
+/** The implementation of dmosi_thread_create() with the cores the thread may run on (SMP kernels; see dmosi_freertos_smp.h) */
+static dmosi_thread_t thread_create_on_cores(dmosi_thread_entry_t entry, void* arg, int priority, size_t stack_size, const char* name, dmosi_process_t process, uint32_t core_mask)
 {
     if (entry == NULL || stack_size == 0 || name == NULL) {
         return NULL;
@@ -355,6 +364,19 @@ DMOD_INPUT_API_DECLARATION( dmosi, 1.0, dmosi_thread_t, _thread_create, (dmosi_t
     // Convert bytes to words (rounding up to ensure sufficient stack)
     UBaseType_t stack_words = (stack_size + sizeof(StackType_t) - 1) / sizeof(StackType_t);
     
+#if ( configNUMBER_OF_CORES > 1 ) && ( configUSE_CORE_AFFINITY == 1 )
+    if (core_mask == DMOSI_FREERTOS_CORES_CURRENT) {
+        core_mask = (uint32_t)1U << portGET_CORE_ID();
+    }
+    core_mask &= (((uint32_t)1U << configNUMBER_OF_CORES) - 1U);
+    BaseType_t result;
+    if (core_mask != 0U) {
+        result = xTaskCreateAffinitySet(thread_wrapper, name, stack_words, thread, priority, (UBaseType_t)core_mask, &thread->handle);
+    } else {
+        result = xTaskCreate(thread_wrapper, name, stack_words, thread, priority, &thread->handle);
+    }
+#else
+    (void)core_mask;
     BaseType_t result = xTaskCreate(
         thread_wrapper,
         name,
@@ -363,6 +385,7 @@ DMOD_INPUT_API_DECLARATION( dmosi, 1.0, dmosi_thread_t, _thread_create, (dmosi_t
         priority,
         &thread->handle
     );
+#endif
 
     if (result != pdPASS || thread->handle == NULL) {
         vPortFree(thread);
@@ -410,6 +433,44 @@ DMOD_INPUT_API_DECLARATION( dmosi, 1.0, dmosi_thread_t, _thread_create, (dmosi_t
     taskEXIT_CRITICAL();
 
     return (dmosi_thread_t)thread;
+}
+
+dmosi_thread_t dmosi_freertos_thread_create_on_cores(dmosi_thread_entry_t entry, void* arg, int priority, size_t stack_size, const char* name, dmosi_process_t process, uint32_t core_mask)
+{
+    return thread_create_on_cores(entry, arg, priority, stack_size, name, process, core_mask);
+}
+
+int dmosi_freertos_thread_set_cores(dmosi_thread_t thread, uint32_t core_mask)
+{
+#if ( configNUMBER_OF_CORES > 1 ) && ( configUSE_CORE_AFFINITY == 1 )
+    TaskHandle_t handle = (thread == NULL) ? xTaskGetCurrentTaskHandle() : ((struct dmosi_thread*)thread)->handle;
+    if (handle == NULL) {
+        return -EINVAL;
+    }
+    if (core_mask == DMOSI_FREERTOS_CORES_CURRENT) {
+        core_mask = (uint32_t)1U << portGET_CORE_ID();
+    }
+    core_mask &= (((uint32_t)1U << configNUMBER_OF_CORES) - 1U);
+    if (core_mask == 0U) {
+        core_mask = (((uint32_t)1U << configNUMBER_OF_CORES) - 1U);     /* "any": all the cores */
+    }
+    vTaskCoreAffinitySet(handle, (UBaseType_t)core_mask);
+    return 0;
+#else
+    (void)thread; (void)core_mask;
+    return 0;
+#endif
+}
+
+uint32_t dmosi_freertos_thread_get_cores(dmosi_thread_t thread)
+{
+#if ( configNUMBER_OF_CORES > 1 ) && ( configUSE_CORE_AFFINITY == 1 )
+    TaskHandle_t handle = (thread == NULL) ? xTaskGetCurrentTaskHandle() : ((struct dmosi_thread*)thread)->handle;
+    return (handle == NULL) ? 0U : (uint32_t)vTaskCoreAffinityGet(handle);
+#else
+    (void)thread;
+    return 1U;
+#endif
 }
 
 /**

@@ -25,6 +25,12 @@ portMUX_TYPE port_xISRLock = portMUX_INITIALIZER_UNLOCKED;
 /* Set by the first core when it starts the scheduler: the second one, which waits in the firmware (app_cpu.c), starts its own then */
 volatile uint32_t port_smp_scheduler_started = 0;
 
+/* The first use of the FPU by a thread (see the handler in xtensa_vectors.S): the thread that has not been pinned yet, the count, and the last
+ * threads (the TCBs: the name of the task is in it) of each core. For JTAG, and the report of the firmware. */
+void * volatile port_fpu_pending[ portNUM_PROCESSORS ];
+volatile uint32_t port_fpu_count[ portNUM_PROCESSORS ];
+void * volatile port_fpu_log[ portNUM_PROCESSORS * 8 ];
+
 extern void esp_crosscore_int_send_yield( int core_id );
 extern void dmboot_crosscore_init( int core_id );
 extern void _xt_coproc_init( void );

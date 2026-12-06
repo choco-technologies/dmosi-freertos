@@ -84,6 +84,28 @@
 /* The tick handler of the port (port_systick.c) passes the number of the interrupt to the trace macro of the IDF */
 #define traceISR_ENTER( ... )
 
+#if !defined( CONFIG_FREERTOS_UNICORE ) && !defined( __ASSEMBLER__ )
+/* The first time a thread uses the FPU (the handler of the exception in xtensa_vectors.S) it is noted here, and the switch out of that
+ * thread, on the same core, pins it there: the state of the FPU is in the core that used it (the kernel holds its locks here, so no other
+ * core takes the thread meanwhile). The macro is expanded in vTaskSwitchContext( xCoreID ). */
+extern void * volatile port_fpu_pending[ portNUM_PROCESSORS ];
+/* (PORT_FPU_NO_PIN: only to show in a test what happens without it) */
+#ifdef PORT_FPU_NO_PIN
+    #define PORT_FPU_PIN_ENABLED    0
+#else
+    #define PORT_FPU_PIN_ENABLED    1
+#endif
+#define traceTASK_SWITCHED_OUT()                                                           \
+    do                                                                                     \
+    {                                                                                      \
+        if( PORT_FPU_PIN_ENABLED && port_fpu_pending[ xCoreID ] == ( void * ) pxCurrentTCBs[ xCoreID ] ) \
+        {                                                                                  \
+            pxCurrentTCBs[ xCoreID ]->uxCoreAffinityMask = ( UBaseType_t ) 1U << xCoreID;  \
+            port_fpu_pending[ xCoreID ] = NULL;                                            \
+        }                                                                                  \
+    } while( 0 )
+#endif
+
 /* The guard of the stack of the thread that runs: the architecture is told the stack of every thread that is switched to
  * (dmosi_stack_guard_select(): dmod-boot puts the data breakpoints of the core on the lowest part of it, and an overflow
  * stops the thread the moment it writes there). The first task of the scheduler is started without a context switch and runs
