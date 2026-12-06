@@ -9,6 +9,7 @@
 add_library(freertos_kernel_port OBJECT
     FreeRTOS-openocd.c
     port.c
+    port_smp.c
     portasm.S
     xtensa_context.S
     xtensa_init.c

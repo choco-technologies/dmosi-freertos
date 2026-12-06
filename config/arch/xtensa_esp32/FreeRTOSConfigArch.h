@@ -20,6 +20,17 @@
     #define portNUM_PROCESSORS    1
 #else
     #define portNUM_PROCESSORS    2
+    /* The SMP kernel of FreeRTOS: the threads run on both cores. The mask is what a thread that was not told gets (DMBOOT_SMP_DEFAULT_AFFINITY of
+     * the firmware: 1 = the first core only, 3 = both). Equal priorities run at once on both cores. */
+    #define configNUMBER_OF_CORES                   2
+    #define configUSE_CORE_AFFINITY                 1
+    #define configRUN_MULTIPLE_PRIORITIES           1
+    #ifdef DMBOOT_SMP_DEFAULT_AFFINITY
+        #define configTASK_DEFAULT_CORE_AFFINITY    DMBOOT_SMP_DEFAULT_AFFINITY
+    #else
+        #define configTASK_DEFAULT_CORE_AFFINITY    1
+    #endif
+    #define configTIMER_SERVICE_TASK_CORE_AFFINITY  configTASK_DEFAULT_CORE_AFFINITY
 #endif
 
 /* The port keeps the pointer to the coprocessor save area of a task in the TCB, where the kernel has the MPU settings (the
@@ -72,6 +83,28 @@
 #define DMOSI_PORT_HAS_HEAP_STATS                   1
 /* The tick handler of the port (port_systick.c) passes the number of the interrupt to the trace macro of the IDF */
 #define traceISR_ENTER( ... )
+
+#if !defined( CONFIG_FREERTOS_UNICORE ) && !defined( __ASSEMBLER__ )
+/* The first time a thread uses the FPU (the handler of the exception in xtensa_vectors.S) it is noted here, and the switch out of that
+ * thread, on the same core, pins it there: the state of the FPU is in the core that used it (the kernel holds its locks here, so no other
+ * core takes the thread meanwhile). The macro is expanded in vTaskSwitchContext( xCoreID ). */
+extern void * volatile port_fpu_pending[ portNUM_PROCESSORS ];
+/* (PORT_FPU_NO_PIN: only to show in a test what happens without it) */
+#ifdef PORT_FPU_NO_PIN
+    #define PORT_FPU_PIN_ENABLED    0
+#else
+    #define PORT_FPU_PIN_ENABLED    1
+#endif
+#define traceTASK_SWITCHED_OUT()                                                           \
+    do                                                                                     \
+    {                                                                                      \
+        if( PORT_FPU_PIN_ENABLED && port_fpu_pending[ xCoreID ] == ( void * ) pxCurrentTCBs[ xCoreID ] ) \
+        {                                                                                  \
+            pxCurrentTCBs[ xCoreID ]->uxCoreAffinityMask = ( UBaseType_t ) 1U << xCoreID;  \
+            port_fpu_pending[ xCoreID ] = NULL;                                            \
+        }                                                                                  \
+    } while( 0 )
+#endif
 
 /* The guard of the stack of the thread that runs: the architecture is told the stack of every thread that is switched to
  * (dmosi_stack_guard_select(): dmod-boot puts the data breakpoints of the core on the lowest part of it, and an overflow

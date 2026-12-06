@@ -286,6 +286,15 @@ BaseType_t xPortStartScheduler( void )
 
     port_xSchedulerRunning[ xPortGetCoreID() ] = 1;
 
+    #ifndef CONFIG_FREERTOS_UNICORE
+        /* the tasks of the kernel exist and its state is ready: the second core may start its scheduler */
+        extern void dmboot_crosscore_init( int core_id );
+        extern volatile uint32_t port_smp_scheduler_started;
+        dmboot_crosscore_init( ( int ) xPortGetCoreID() );
+        __asm__ volatile ( "memw" ::: "memory" );
+        port_smp_scheduler_started = 1;
+    #endif
+
     /* Cannot be directly called from C; never returns */
     __asm__ volatile ( "call0    _frxt_dispatch\n" );
 

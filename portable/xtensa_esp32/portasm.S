@@ -35,7 +35,13 @@
 #define TOPOFSTACK_OFFS                 0x00    /* StackType_t *pxTopOfStack */
 #define CP_TOPOFSTACK_OFFS              0x04    /* xMPU_SETTINGS.coproc_area */
 
+#ifdef CONFIG_FREERTOS_UNICORE
 .extern pxCurrentTCB
+#else
+/* the kernel of the SMP build keeps the current task of every core in the array pxCurrentTCBs */
+#define pxCurrentTCB pxCurrentTCBs
+.extern pxCurrentTCBs
+#endif
 
 /*
 *******************************************************************************
@@ -439,11 +445,13 @@ _frxt_tick_timer_init:
 _frxt_dispatch:
 
     #ifdef __XTENSA_CALL0_ABI__
+    getcoreid a2                // vTaskSwitchContext( xCoreID ): the kernel needs the core
     call0   vTaskSwitchContext  // Get next TCB to resume
     movi    a2, pxCurrentTCB
     getcoreid a3
     addx4   a2,  a3, a2
     #else
+    getcoreid a6                // vTaskSwitchContext( xCoreID ): the kernel needs the core (the first argument of a call4 is a6)
     call4   vTaskSwitchContext  // Get next TCB to resume
     movi    a2, pxCurrentTCB
     getcoreid a3

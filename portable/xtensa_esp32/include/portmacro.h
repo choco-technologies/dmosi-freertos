@@ -75,7 +75,12 @@
     #include <xtensa/config/core.h>
     #include <xtensa/config/system.h> /* required for XSHAL_CLIB */
     #include <xtensa/xtruntime.h>
+    /* (the spinlocks of ESP-IDF: its inline functions warn under -Wextra -Werror when the debug owner checks are compiled out) */
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wsign-compare"
+    #pragma GCC diagnostic ignored "-Wunused-but-set-variable"
     #include "soc/spinlock.h"
+    #pragma GCC diagnostic pop
     #include "esp_timer.h" /* required for FreeRTOS run time stats */
     #include "esp_system.h"
     #include "esp_idf_version.h"
@@ -584,6 +589,41 @@
 
 /* Barriers */
     #define portMEMORY_BARRIER()    __asm volatile ( "" ::: "memory" )
+
+/*-----------------------------------------------------------
+ * SMP (the kernel of FreeRTOS with configNUMBER_OF_CORES > 1): what the kernel asks of a port of this kind (see port_smp.c).
+ * Without CONFIG_FREERTOS_UNICORE only; the one core build is what it was.
+ *-----------------------------------------------------------*/
+    #ifndef CONFIG_FREERTOS_UNICORE
+
+/* The two locks of the kernel (the task lock, the ISR lock): spinlocks of the internal RAM */
+        extern portMUX_TYPE port_xTaskLock;
+        extern portMUX_TYPE port_xISRLock;
+        void vPortTakeLock( portMUX_TYPE * lock );
+        void vPortReleaseLock( portMUX_TYPE * lock );
+
+        #define portGET_CORE_ID()                    xPortGetCoreID()
+        #define portCHECK_IF_IN_ISR()                xPortInIsrContext()
+        #define portGET_TASK_LOCK( xCoreID )         vPortTakeLock( &port_xTaskLock )
+        #define portRELEASE_TASK_LOCK( xCoreID )     vPortReleaseLock( &port_xTaskLock )
+        #define portGET_ISR_LOCK( xCoreID )          vPortTakeLock( &port_xISRLock )
+        #define portRELEASE_ISR_LOCK( xCoreID )      vPortReleaseLock( &port_xISRLock )
+
+/* Make the other core (or this one) run the scheduler: a software interrupt of the matrix (src/arch/xtensa/lx7/shim) */
+        void vPortYieldCore( BaseType_t xCoreID );
+        #define portYIELD_CORE( x )                  vPortYieldCore( x )
+
+/* The interrupts of this core only (the kernel takes its locks on top of this) */
+        #define portSET_INTERRUPT_MASK()                 xPortSetInterruptMaskFromISR()
+        #define portCLEAR_INTERRUPT_MASK( prev_level )   vPortClearInterruptMaskFromISR( prev_level )
+
+/* Critical sections of an interrupt handler: the kernel's (the locks and the nesting in the TCB) */
+        UBaseType_t vTaskEnterCriticalFromISR( void );
+        void vTaskExitCriticalFromISR( UBaseType_t uxSavedInterruptStatus );
+        #define portENTER_CRITICAL_FROM_ISR()            vTaskEnterCriticalFromISR()
+        #define portEXIT_CRITICAL_FROM_ISR( x )          vTaskExitCriticalFromISR( x )
+
+    #endif /* ifndef CONFIG_FREERTOS_UNICORE */
 
 
 #endif // __ASSEMBLER__
