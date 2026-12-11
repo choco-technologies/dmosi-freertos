@@ -99,6 +99,10 @@ endif()
 if(FREERTOS_PORT STREQUAL "GCC_POSIX" AND NOT FREERTOS_ARCH_CONFIG_SUBDIR)
     set(FREERTOS_ARCH_CONFIG_SUBDIR "posix")
 endif()
+# (the same for the port of a RISC-V core with a CLIC, which a chip chooses explicitly)
+if(FREERTOS_PORT STREQUAL "GCC_RISC_V_CLIC" AND NOT FREERTOS_ARCH_CONFIG_SUBDIR)
+    set(FREERTOS_ARCH_CONFIG_SUBDIR "riscv32_clic")
+endif()
 
 add_library(freertos_config INTERFACE)
 
@@ -162,6 +166,14 @@ endif()
 # kernel nor without ESP-IDF. The kernel takes it as a custom port (the variable shadows the cache entry in this directory only).
 if(FREERTOS_PORT STREQUAL "GCC_XTENSA_ESP32")
     add_subdirectory(portable/xtensa_esp32)
+    set(FREERTOS_PORT "A_CUSTOM_PORT")
+endif()
+
+# The port of a 32-bit RISC-V core with a CLIC is this repository's too (portable/riscv32_clic): the RISC-V port of FreeRTOS-Kernel
+# does not take the exception code of the CLIC mode apart. The chip says it has a CLIC (FREERTOS_PORT=GCC_RISC_V_CLIC): the
+# instruction set alone (DMOSI_ARCH/DMOSI_ARCH_FAMILY) does not tell it.
+if(FREERTOS_PORT STREQUAL "GCC_RISC_V_CLIC")
+    add_subdirectory(portable/riscv32_clic)
     set(FREERTOS_PORT "A_CUSTOM_PORT")
 endif()
 
